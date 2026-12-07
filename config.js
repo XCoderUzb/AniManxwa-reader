@@ -6,5 +6,5 @@ window.RC = {
   gclient: "",                           // bo'sh qoldiring: server beradi
   scheme: "animanxwa",
   // Yandex reklama (Yandex Reklama Tarmog'i'da blok yaratib, ID ni yozing; bo'sh bo'lsa, o'zimizning reklamalar ko'rsatiladi)
-  yandex: { banner: "", full: "" }       // masalan banner: "R-A-123456-1", full: "R-A-123456-2"
+  yandex: { banner: "R-A-20604312-1", full: "R-A-20604312-2" }       // masalan banner: "R-A-123456-1", full: "R-A-123456-2"
 };
