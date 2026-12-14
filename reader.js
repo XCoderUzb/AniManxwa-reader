@@ -56,7 +56,7 @@
 
   // ---- kirish (Google yoki Telegram) ----
   function needLogin(after) {
-    var p = modal('<h3>Davom etish uchun kiring</h3><p>Dastlabki 5 ta bob hammaga bepul. Qolganlarini o\'qish uchun akkauntga kiring (bepul).</p>');
+    var p = modal('<h3>Davom etish uchun kiring</h3><p>Dastlabki 5 ta bob hammaga bepul. Qolganlarini o\'qish uchun akkauntga kiring: 50 ta bepul tanga beriladi.</p>');
     var g = el("button", "btn main", "Google orqali kirish"), t = el("button", "btn tg", "Telegram orqali kirish"), st = el("p", "mu", ""), c = el("button", "btn", "Keyinroq");
     g.onclick = function () { gLogin(after); }; t.onclick = function () { tgLogin(after, st); }; c.onclick = closeModal;
     p.appendChild(g); p.appendChild(t); p.appendChild(st); p.appendChild(c);
@@ -150,16 +150,77 @@
     var cl = el("div", "cl"); cs.slice().reverse().forEach(function (c) { var a = el("a", rdn.indexOf(c.num) > -1 ? "rdn" : ""); a.href = "/" + T + "/" + SL + "/" + c.num; a.appendChild(el("b", "", c.num + "-bob" + (c.title ? " · " + c.title : ""))); a.appendChild(el("i", "", (c.vip ? "🔒 " : "") + "👁 " + (c.views || 0))); cl.appendChild(a); });
     box.appendChild(cl); rd.appendChild(box); slot($("adB"));
   }
-  async function openChapter(m, cs, i) {
+  async function openChapter(m, cs, i, buy) {
     var c = cs[i]; $("ttl").textContent = m.title + " · " + c.num + "-bob"; document.title = m.title + " " + c.num + "-bob · AniManxwa";
     await interstitial(); msg("Yuklanmoqda...");
     var retry = function () { openChapter(m, cs, i); };
-    try { var rr = await J("/api/chapter/" + m.id + "/" + c.id); render(m, cs, i, rr); }
-    catch (e) { msg(e.message); if (e.need === "login") needLogin(retry); else if (e.need === "vip") subPanel("Ushbu bobni o'qish uchun Obuna talab qilinadi"); else if (e.need === "sub") subPanel("Ushbu manhwani o'qish uchun Obuna talab qilinadi", e.until); }
+    try { var rr = await J("/api/chapter/" + m.id + "/" + c.id + (buy ? "?buy=1" : "")); render(m, cs, i, rr); if (rr.coins) { toast("−" + rr.coins.spent + " tanga · qoldi " + rr.coins.bal + " 🪙"); var pf = $("pf"); if (pf) pf.textContent = "🪙 " + rr.coins.bal; } }
+    catch (e) { msg(e.message); if (e.need === "login") needLogin(retry); else if (e.need === "coin") coinAsk(e, function () { openChapter(m, cs, i, true); }); else if (e.need === "coins") coinLack(e); else if (e.need === "vip") subPanel("Ushbu bobni o'qish uchun Obuna talab qilinadi"); }
+  }
+  // ---- hamyon, profil va kutubxona (veb) ----
+  var WL = null;
+  var fmtT = function (ms) { var m = Math.max(0, Math.floor(ms / 6e4)); return Math.floor(m / 60) + "s " + String(m % 60).padStart(2, "0") + "daq"; };
+  function loadWallet() { if (!tok) return Promise.resolve(null); return J("/api/coins").then(function (j) { WL = j; var p = $("pf"); if (p) p.textContent = "🪙 " + j.bal; return j; }).catch(function () { return null; }); }
+  function loadGsi() { if (!window.google) { var s = el("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true; document.head.appendChild(s); } }
+  function coinAsk(e, go) {
+    var p = modal("<h3>Obunachilar uchun bob</h3><p>" + e.cost + " tanga evaziga ochasizmi? Sizda: <b>" + e.bal + "</b> tanga.</p>");
+    var b = el("button", "btn main", e.cost + " tanga bilan ochish"), s = el("a", "btn", "Obuna sotib olish"), c = el("button", "btn", "Yopish");
+    s.href = "https://t.me/" + C.bot + "?start=Obuna_" + UID(); s.target = "_blank"; b.onclick = function () { closeModal(); go(); }; c.onclick = closeModal; p.appendChild(b); p.appendChild(s); p.appendChild(c);
+  }
+  function coinLack(e) {
+    var p = modal("<h3>Tanga yetarli emas</h3><p>Kerak: " + e.cost + ", sizda: " + e.bal + ". Har soatda 1 tanga to'planadi.</p>");
+    if (e.avail > 0) { var b = el("button", "btn main", "Tangani olish (+" + e.avail + ")"); b.onclick = function () { J("/api/coins/claim", { method: "POST" }).then(function () { location.reload(); }).catch(function (x) { toast(x.message); }); }; p.appendChild(b); }
+    var s = el("a", "btn", "Tanga sotib olish"), h = el("a", "btn", "Hamyon"), c = el("button", "btn", "Yopish"); s.href = "https://t.me/" + C.bot + "?start=Obuna_" + UID(); s.target = "_blank"; h.href = "/?p=profile"; c.onclick = closeModal;
+    p.appendChild(s); p.appendChild(h); p.appendChild(c);
+  }
+  function walletDraw(box) {
+    box.innerHTML = ""; var w = WL; if (!w) { box.appendChild(el("p", "mu", "Hamyon yuklanmadi")); return; }
+    var c = w.cfg, dt = function (t) { return new Date(t).toLocaleDateString(); };
+    var wb = el("div", "wbox"); wb.appendChild(el("div", "wbig", "🪙 " + w.bal)); wb.appendChild(el("div", "mu", "Bepul: " + w.f + " · Sotib olingan: " + w.p)); box.appendChild(wb);
+    var cl = el("button", "btn main", w.avail ? "Tangani olish (+" + w.avail + ")" : "Hozircha tanga yo'q"); cl.disabled = !w.avail;
+    cl.onclick = function () { J("/api/coins/claim", { method: "POST" }).then(function (j) { WL = j; var p = $("pf"); if (p) p.textContent = "🪙 " + j.bal; toast("+" + j.got + " tanga 🪙"); walletDraw(box); }).catch(function (e) { toast(e.message); }); }; box.appendChild(cl);
+    box.appendChild(el("p", "mu", "Har soatda 1 tanga to'planadi (kuniga 24 tagacha). Olinmagan tangalar soat 10:00 da yonadi (" + fmtT(w.left) + " qoldi). Bir kun umuman kirmasangiz, bepul tangalaringiz ham yonadi."));
+    if (w.burned) box.appendChild(el("p", "err", "Kirmagan kuningiz uchun " + w.burned + " ta bepul tanga yondi."));
+    if (w.sub) box.appendChild(el("p", "", "✅ Obuna " + dt(w.sub.until) + " gacha" + (w.sub.cap ? " (bugun " + w.sub.used + "/" + w.sub.cap + " bob)" : ""))); if (w.tr) box.appendChild(el("p", "", "🎓 Tarjimon " + dt(w.tr.until) + " gacha"));
+    box.appendChild(el("h3", "", "Tanga evaziga")); var sh = el("div", "wshop");
+    [["day", "1 kunlik obuna (kuniga " + c.cap + " bob)", c.day], ["ten", "10 kunlik obuna", c.ten], ["tr", "Tarjimon bo'lish (1 oy)", c.tr]].forEach(function (x) {
+      var b = el("button", ""); b.appendChild(el("span", "", x[1])); b.appendChild(el("b", "", x[2] + " 🪙"));
+      b.onclick = function () { if (!confirm(x[1] + " sotib olinsinmi?")) return; J("/api/coins/buy", { method: "POST", body: { item: x[0] } }).then(function (j) { WL = j; toast("✓ Sotib olindi"); walletDraw(box); }).catch(function (e) { toast(e.message); }); }; sh.appendChild(b);
+    }); box.appendChild(sh);
+    box.appendChild(el("p", "mu", "1 tanga = 1 bob · obuna bobi = " + c.vip + " tanga")); box.appendChild(el("h3", "", "Tanga sotib olish"));
+    (c.tariffs || []).forEach(function (t) { var r = el("div", "cl"), a = el("a", ""); a.href = "https://t.me/" + C.bot + "?start=Obuna_" + UID(); a.target = "_blank"; a.appendChild(el("b", "", t.name + " · " + t.coins + " 🪙")); a.appendChild(el("i", "", String(t.price).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " so'm")); r.appendChild(a); box.appendChild(r); });
+  }
+  function profileView() {
+    document.title = "Profil · AniManxwa"; $("ttl").textContent = "Profil"; $("bk").href = "/"; var rd = $("rd"); rd.innerHTML = ""; var box = el("div", "box"); rd.appendChild(box);
+    if (!tok) {
+      box.appendChild(el("h2", "", "Profil")); box.appendChild(el("p", "mu", "Kirsangiz 50 ta bepul tanga olasiz. 18+ asarlar yoshingiz tasdiqlangach ochiladi."));
+      var g = el("button", "btn main", "Google orqali kirish"), t = el("button", "btn tg", "Telegram orqali kirish"), st = el("p", "mu", ""); loadGsi();
+      g.onclick = function () { gLogin(function () { location.reload(); }); }; t.onclick = function () { tgLogin(function () { location.reload(); }, st); }; box.appendChild(g); box.appendChild(t); box.appendChild(st); return;
+    }
+    var u = {}; try { u = JSON.parse(LS.getItem("axuser") || "{}"); } catch (e) { }
+    var hd = el("div", "hd"); if (u.picture) { var im = el("img"); im.src = u.picture; im.referrerPolicy = "no-referrer"; im.alt = ""; hd.appendChild(im); }
+    var tx = el("div"); tx.appendChild(el("h1", "", u.name || "Foydalanuvchi")); tx.appendChild(el("p", "mu", "ID: " + UID())); hd.appendChild(tx); box.appendChild(hd);
+    var wal = el("div"); box.appendChild(wal); loadWallet().then(function () { walletDraw(wal); });
+    box.appendChild(el("h3", "", "Yosh va 18+ asarlar")); var age = null;
+    if (u.bd) { var d = new Date(u.bd), n = new Date(); age = n.getFullYear() - d.getFullYear() - ((n.getMonth() < d.getMonth() || (n.getMonth() === d.getMonth() && n.getDate() < d.getDate())) ? 1 : 0); }
+    if (age != null) box.appendChild(el("p", "", "Yoshingiz: " + age + (age >= 18 ? " — 18+ asarlar ochiq ✓" : " — 18+ asarlar yopiq")));
+    else { box.appendChild(el("p", "mu", "18+ asarlarni ko'rish uchun tug'ilgan sanangizni kiriting (bir marta kiritiladi, keyin o'zgarmaydi).")); var di = el("input"); di.type = "date"; di.className = "sq"; di.max = new Date().toISOString().slice(0, 10); var sb = el("button", "btn main", "Saqlash");
+      sb.onclick = function () { if (!di.value) return; J("/api/auth/bd", { method: "POST", body: { bd: di.value } }).then(function (j) { setSession(j); location.reload(); }).catch(function (e) { toast(e.message); }); }; box.appendChild(di); box.appendChild(sb); }
+    var lib = el("a", "btn", "📚 Kutubxona"); lib.href = "/"; var out = el("button", "btn", "Chiqish"); out.onclick = function () { ["axt", "axuser", "axuid"].forEach(function (k) { LS.removeItem(k); }); location.href = "/?p=profile"; }; box.appendChild(lib); box.appendChild(out);
+  }
+  function homeView() {
+    document.title = "Kutubxona · AniManxwa"; $("ttl").innerHTML = "Ani<span>Manxwa</span>"; $("bk").href = C.site; var rd = $("rd"); rd.innerHTML = ""; var box = el("div", "box"), inp = el("input", "sq"), gr = el("div", "gr"); inp.placeholder = "Qidirish (nom, English, Русский, teg)"; box.appendChild(inp); box.appendChild(gr); rd.appendChild(box); loadGsi();
+    var all = [];
+    function draw() { var qs = inp.value.trim().toLowerCase(); gr.innerHTML = ""; all.filter(function (m) { return !qs || (m.title + " " + (m.titleEn || "") + " " + (m.titleRu || "") + " " + (m.author || "") + " " + (m.tags || []).join(" ")).toLowerCase().indexOf(qs) > -1; }).forEach(function (m) {
+      var a = el("a", "mc"), p = el("div", "p"), im = el("img"); im.loading = "lazy"; im.alt = m.title; im.src = m.cover || ""; p.appendChild(im); if (m.age >= 12) p.appendChild(el("span", "b" + (m.age >= 18 ? " x" : ""), m.age + "+"));
+      a.href = "/" + String(m.type).toLowerCase() + "/" + slug(m.title) + "/"; a.appendChild(p); a.appendChild(el("div", "t", m.title)); a.appendChild(el("div", "s", "★ " + (m.rating ? m.rating.toFixed(1) : "-") + " · " + (m.chapters || []).length + " bob")); gr.appendChild(a); }); }
+    inp.oninput = draw; Promise.all([J("/api/manga"), J("/api/ads").catch(function () { return []; }), J("/api/me?uid=" + UID()).catch(function () { return {}; })]).then(function (r) { all = r[0]; ADS = Array.isArray(r[1]) ? r[1] : []; prem = (r[2].premium || 0) > Date.now(); draw(); slot($("adT")); }).catch(function (e) { msg(e.message); });
   }
   async function main() {
     if (!api) return msg("Sozlanmagan: config.js ichida api manzili yo'q.");
-    if (!T || !SL) return location.replace(C.site);
+    loadWallet();
+    if (q.get("p") === "profile") return profileView();
+    if (!T || !SL) return homeView();
     $("bk").href = C.site + "/" + T + "/" + SL + "/"; var ap = $("app"); ap.href = C.site + "/" + T + "/" + SL + (CH ? "/" + CH : ""); ap.hidden = false;
     msg("Yuklanmoqda...");
     try {
