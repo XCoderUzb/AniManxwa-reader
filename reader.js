@@ -4,8 +4,13 @@
   var $ = function (i) { return document.getElementById(i); };
   var el = function (t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   var slug = function (t) { return String(t).toLowerCase().replace(/[ʻ'’‘`]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); };
+  // ---- umumiy kirish sessiyasi: zerion.uz va read.zerion.uz bir xil cookie'dan foydalanadi ----
+  function ckGet() { var m = document.cookie.match(/(?:^|; )axs=([^;]*)/); if (!m) return null; try { return JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, "+").replace(/_/g, "/"))))); } catch (e) { return null; } }
+  function ckSet(o) { try { var v = btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_"); document.cookie = "axs=" + v + "; Path=/; Max-Age=7776000; SameSite=Lax; Secure" + (/(^|\.)zerion\.uz$/.test(location.hostname) ? "; Domain=.zerion.uz" : ""); } catch (e) { } }
+  function ckDel() { document.cookie = "axs=; Path=/; Max-Age=0; SameSite=Lax; Secure" + (/(^|\.)zerion\.uz$/.test(location.hostname) ? "; Domain=.zerion.uz" : ""); }
   var q = new URLSearchParams(location.search), T = (q.get("t") || "").toLowerCase(), SL = q.get("s") || "", CH = q.get("c") || "";
   var tok = LS.getItem("axt") || "", uidW = LS.getItem("axu") || "", CID = C.gclient || "", ADS = [], adi = 0, prem = false;
+  if (!tok) { var ss0 = ckGet(); if (ss0 && ss0.t) { tok = ss0.t; LS.setItem("axt", tok); if (ss0.u) LS.setItem("axuser", JSON.stringify(ss0.u)); if (ss0.id) LS.setItem("axuid", ss0.id); } } // boshqa subdomenda kirgan bo'lsa
   if (!/^\d{10,40}$/.test(uidW)) { uidW = "1" + Array.from({ length: 22 }, function () { return Math.floor(Math.random() * 10); }).join(""); LS.setItem("axu", uidW); }
   var UID = function () { return LS.getItem("axuid") || uidW; };
   var toast = function (t) { var e = $("toast"); e.textContent = t; e.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(function () { e.hidden = true; }, 2600); };
@@ -18,7 +23,9 @@
       return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = Error(j.error || "Xato " + r.status); e.need = j.need; e.until = j.until; throw e; } return j; });
     });
   }
-  function setSession(j) { tok = j.token; LS.setItem("axt", tok); if (j.uid) LS.setItem("axuid", j.uid); if (j.user) LS.setItem("axuser", JSON.stringify(j.user)); }
+  function setSession(j) { tok = j.token; LS.setItem("axt", tok); if (j.uid) LS.setItem("axuid", j.uid); if (j.user) LS.setItem("axuser", JSON.stringify(j.user)); ckSet({ t: j.token, u: j.user, id: j.uid }); }
+  function setAvatar() { var u = {}; try { u = JSON.parse(LS.getItem("axuser") || "{}"); } catch (e) { } var im = $("pfi"), em = $("pfe"); if (tok && u.picture) { im.src = u.picture; im.hidden = false; em.hidden = true; } else { im.hidden = true; em.hidden = false; } }
+  function setBal(n) { var b = $("cbal"); if (b) { b.textContent = "🪙 " + n; b.hidden = false; } }
   function modal(html) { var m = $("mod"); m.innerHTML = ""; var p = el("div", "mp"); if (typeof html === "string") p.innerHTML = html; else p.appendChild(html); m.appendChild(p); m.hidden = false; return p; }
   function closeModal() { $("mod").hidden = true; $("mod").innerHTML = ""; }
 
@@ -154,13 +161,13 @@
     var c = cs[i]; $("ttl").textContent = m.title + " · " + c.num + "-bob"; document.title = m.title + " " + c.num + "-bob · AniManxwa";
     await interstitial(); msg("Yuklanmoqda...");
     var retry = function () { openChapter(m, cs, i); };
-    try { var rr = await J("/api/chapter/" + m.id + "/" + c.id + (buy ? "?buy=1" : "")); render(m, cs, i, rr); if (rr.coins) { toast("−" + rr.coins.spent + " tanga · qoldi " + rr.coins.bal + " 🪙"); var pf = $("pf"); if (pf) pf.textContent = "🪙 " + rr.coins.bal; } }
+    try { var rr = await J("/api/chapter/" + m.id + "/" + c.id + (buy ? "?buy=1" : "")); render(m, cs, i, rr); if (rr.coins) { toast("−" + rr.coins.spent + " tanga · qoldi " + rr.coins.bal + " 🪙"); setBal(rr.coins.bal); } }
     catch (e) { msg(e.message); if (e.need === "login") needLogin(retry); else if (e.need === "coin") coinAsk(e, function () { openChapter(m, cs, i, true); }); else if (e.need === "coins") coinLack(e); else if (e.need === "vip") subPanel("Ushbu bobni o'qish uchun Obuna talab qilinadi"); }
   }
   // ---- hamyon, profil va kutubxona (veb) ----
   var WL = null;
   var fmtT = function (ms) { var m = Math.max(0, Math.floor(ms / 6e4)); return Math.floor(m / 60) + "s " + String(m % 60).padStart(2, "0") + "daq"; };
-  function loadWallet() { if (!tok) return Promise.resolve(null); return J("/api/coins").then(function (j) { WL = j; var p = $("pf"); if (p) p.textContent = "🪙 " + j.bal; return j; }).catch(function () { return null; }); }
+  function loadWallet() { if (!tok) return Promise.resolve(null); return J("/api/coins").then(function (j) { WL = j; setBal(j.bal); return j; }).catch(function () { return null; }); }
   function loadGsi() { if (!window.google) { var s = el("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true; document.head.appendChild(s); } }
   function coinAsk(e, go) {
     var p = modal("<h3>Obunachilar uchun bob</h3><p>" + e.cost + " tanga evaziga ochasizmi? Sizda: <b>" + e.bal + "</b> tanga.</p>");
@@ -178,12 +185,12 @@
     var c = w.cfg, dt = function (t) { return new Date(t).toLocaleDateString(); };
     var wb = el("div", "wbox"); wb.appendChild(el("div", "wbig", "🪙 " + w.bal)); wb.appendChild(el("div", "mu", "Bepul: " + w.f + " · Sotib olingan: " + w.p)); box.appendChild(wb);
     var cl = el("button", "btn main", w.avail ? "Tangani olish (+" + w.avail + ")" : "Hozircha tanga yo'q"); cl.disabled = !w.avail;
-    cl.onclick = function () { J("/api/coins/claim", { method: "POST" }).then(function (j) { WL = j; var p = $("pf"); if (p) p.textContent = "🪙 " + j.bal; toast("+" + j.got + " tanga 🪙"); walletDraw(box); }).catch(function (e) { toast(e.message); }); }; box.appendChild(cl);
+    cl.onclick = function () { J("/api/coins/claim", { method: "POST" }).then(function (j) { WL = j; setBal(j.bal); toast("+" + j.got + " tanga 🪙"); walletDraw(box); }).catch(function (e) { toast(e.message); }); }; box.appendChild(cl);
     box.appendChild(el("p", "mu", "Har soatda 1 tanga to'planadi (kuniga 24 tagacha). Olinmagan tangalar soat 10:00 da yonadi (" + fmtT(w.left) + " qoldi). Bir kun umuman kirmasangiz, bepul tangalaringiz ham yonadi."));
     if (w.burned) box.appendChild(el("p", "err", "Kirmagan kuningiz uchun " + w.burned + " ta bepul tanga yondi."));
-    if (w.sub) box.appendChild(el("p", "", "✅ Obuna " + dt(w.sub.until) + " gacha" + (w.sub.cap ? " (bugun " + w.sub.used + "/" + w.sub.cap + " bob)" : ""))); if (w.tr) box.appendChild(el("p", "", "🎓 Tarjimon " + dt(w.tr.until) + " gacha"));
+    if (w.sub) box.appendChild(el("p", "", "✅ Obuna " + dt(w.sub.until) + " gacha" + (w.sub.cap ? " (bugun " + w.sub.used + "/" + w.sub.cap + " bob)" : ""))); if (w.tr) { var tb = el("div", "wbox"); tb.appendChild(el("p", "", "🎓 Tarjimon " + dt(w.tr.until) + " gacha · Daromad: " + w.tr.earn + " 🪙 (" + w.tr.unl + " ta ochilish)")); var ta = el("a", "btn main", "Manhwa yuklash (veb)"); ta.href = C.site + "/admin.html"; tb.appendChild(ta); box.appendChild(tb); }
     box.appendChild(el("h3", "", "Tanga evaziga")); var sh = el("div", "wshop");
-    [["day", "1 kunlik obuna (kuniga " + c.cap + " bob)", c.day], ["ten", "10 kunlik obuna", c.ten], ["tr", "Tarjimon bo'lish (1 oy)", c.tr]].forEach(function (x) {
+    [["day", "1 kunlik obuna (kuniga " + c.cap + " bob)", c.day], ["ten", "10 kunlik obuna (kuniga " + c.cap10 + " bob)", c.ten], ["tr", "Tarjimon bo'lish (1 oy)", c.tr]].forEach(function (x) {
       var b = el("button", ""); b.appendChild(el("span", "", x[1])); b.appendChild(el("b", "", x[2] + " 🪙"));
       b.onclick = function () { if (!confirm(x[1] + " sotib olinsinmi?")) return; J("/api/coins/buy", { method: "POST", body: { item: x[0] } }).then(function (j) { WL = j; toast("✓ Sotib olindi"); walletDraw(box); }).catch(function (e) { toast(e.message); }); }; sh.appendChild(b);
     }); box.appendChild(sh);
@@ -206,7 +213,7 @@
     if (age != null) box.appendChild(el("p", "", "Yoshingiz: " + age + (age >= 18 ? " — 18+ asarlar ochiq ✓" : " — 18+ asarlar yopiq")));
     else { box.appendChild(el("p", "mu", "18+ asarlarni ko'rish uchun tug'ilgan sanangizni kiriting (bir marta kiritiladi, keyin o'zgarmaydi).")); var di = el("input"); di.type = "date"; di.className = "sq"; di.max = new Date().toISOString().slice(0, 10); var sb = el("button", "btn main", "Saqlash");
       sb.onclick = function () { if (!di.value) return; J("/api/auth/bd", { method: "POST", body: { bd: di.value } }).then(function (j) { setSession(j); location.reload(); }).catch(function (e) { toast(e.message); }); }; box.appendChild(di); box.appendChild(sb); }
-    var lib = el("a", "btn", "📚 Kutubxona"); lib.href = "/"; var out = el("button", "btn", "Chiqish"); out.onclick = function () { ["axt", "axuser", "axuid"].forEach(function (k) { LS.removeItem(k); }); location.href = "/?p=profile"; }; box.appendChild(lib); box.appendChild(out);
+    var lib = el("a", "btn", "📚 Kutubxona"); lib.href = "/"; var out = el("button", "btn", "Chiqish"); out.onclick = function () { ["axt", "axuser", "axuid"].forEach(function (k) { LS.removeItem(k); }); ckDel(); location.href = "/?p=profile"; }; box.appendChild(lib); box.appendChild(out);
   }
   function homeView() {
     document.title = "Kutubxona · AniManxwa"; $("ttl").innerHTML = "Ani<span>Manxwa</span>"; $("bk").href = C.site; var rd = $("rd"); rd.innerHTML = ""; var box = el("div", "box"), inp = el("input", "sq"), gr = el("div", "gr"); inp.placeholder = "Qidirish (nom, English, Русский, teg)"; box.appendChild(inp); box.appendChild(gr); rd.appendChild(box); loadGsi();
@@ -218,7 +225,7 @@
   }
   async function main() {
     if (!api) return msg("Sozlanmagan: config.js ichida api manzili yo'q.");
-    loadWallet();
+    setAvatar(); loadWallet();
     if (q.get("p") === "profile") return profileView();
     if (!T || !SL) return homeView();
     $("bk").href = C.site + "/" + T + "/" + SL + "/"; var ap = $("app"); ap.href = C.site + "/" + T + "/" + SL + (CH ? "/" + CH : ""); ap.hidden = false;
