@@ -1,6 +1,6 @@
 // AniManxwa o'qish sayti (read.zerion.uz) sozlamalari
 window.RC = {
-  api: window.ANIMANXWA_API || "https://api.zerion.uz",       // Asosiy sayt bilan bir xil markaziy API sozlamasi.
+  api: window.ANIMANXWA_API || "",
   site: "https://zerion.uz",             // asosiy sayt
   bot: "AniManxwaBot",                   // Telegram bot (kirish va obuna uchun)
   gclient: "",                           // bo'sh qoldiring: server beradi
