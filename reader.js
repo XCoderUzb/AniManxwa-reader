@@ -69,9 +69,11 @@
     p.appendChild(g); p.appendChild(t); p.appendChild(st); p.appendChild(c);
     if (!window.google) { var s = el("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true; document.head.appendChild(s); }
   }
+  function loadCid() { J("/api/auth/cfg").then(function (j) { if (j.gclient) CID = j.gclient; }).catch(function () { }); }
   function gLogin(after) {
+    if (!CID) { loadCid(); return toast("Server javobi kutilmoqda, bir necha soniyadan keyin qayta bosing"); }
     if (!window.google || !google.accounts) return toast("Google yuklanmadi, qayta urinib ko'ring");
-    google.accounts.oauth2.initTokenClient({ client_id: CID, scope: "openid email profile", callback: function (r) {
+    google.accounts.oauth2.initTokenClient({ client_id: CID, scope: "openid email profile", error_callback: function (e) { toast("Google: " + (e.type === "popup_failed_to_open" ? "oyna ochilmadi, brauzerda oching" : e.type === "popup_closed" ? "oyna yopildi" : e.message || e.type)); }, callback: function (r) {
       if (!r || !r.access_token) return;
       J("/api/auth/web", { method: "POST", body: { token: r.access_token } }).then(function (j) { setSession(j); closeModal(); after(); }).catch(function (e) { toast(e.message); });
     } }).requestAccessToken();
@@ -225,13 +227,12 @@
   }
   async function main() {
     if (!api) return msg("Sozlanmagan: config.js ichida api manzili yo'q.");
-    setAvatar(); loadWallet();
+    setAvatar(); loadWallet(); loadCid(); // Client ID hamma sahifada (profil va bosh sahifada ham) kerak
     if (q.get("p") === "profile") return profileView();
     if (!T || !SL) return homeView();
     $("bk").href = C.site + "/" + T + "/" + SL + "/"; var ap = $("app"); ap.href = C.site + "/" + T + "/" + SL + (CH ? "/" + CH : ""); ap.hidden = false;
     msg("Yuklanmoqda...");
     try {
-      J("/api/auth/cfg").then(function (j) { if (j.gclient) CID = j.gclient; }).catch(function () { });
       var res = await Promise.all([J("/api/manga"), J("/api/ads").catch(function () { return []; }), J("/api/me?uid=" + UID()).catch(function () { return {}; })]);
       ADS = (Array.isArray(res[1]) ? res[1] : []); prem = (res[2].premium || 0) > Date.now();
       var m = res[0].filter(function (x) { return String(x.type).toLowerCase() === T && slug(x.title) === SL; })[0] || res[0].filter(function (x) { return slug(x.title) === SL; })[0];
