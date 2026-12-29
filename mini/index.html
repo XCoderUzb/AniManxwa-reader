@@ -57,11 +57,13 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
   <div class="foot" id="rFoot"></div>
 </div>
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+<script src="https://server.zerion.uz/api.js"></script>
+<script src="https://xcoderuzb.github.io/AniManxwa-server-config/api.js"></script>
 <script>
 "use strict";
 const TG = window.Telegram && window.Telegram.WebApp;
 if (TG) { try { TG.ready(); TG.expand(); TG.setHeaderColor("#0b0b0f"); TG.setBackgroundColor("#0b0b0f"); TG.disableVerticalSwipes && TG.disableVerticalSwipes(); } catch (e) {} }
-const Q = new URLSearchParams(location.search), API = String(window.MINI_API || Q.get("api") || "").replace(/\/+$/, "");
+const Q = new URLSearchParams(location.search), API = String(window.MINI_API || window.ANIMANXWA_API || "").replace(/\/+$/, "");
 const S = { token: "", mg: null, cur: null, f: 0, pages: 0, saved: 0 }, $ = s => document.querySelector(s);
 const LBL = { start: "𝗢'𝗾𝗶𝘀𝗵𝗻𝗶 𝗕𝗼𝘀𝗵𝗹𝗮𝘀𝗵", cont: "𝗗𝗮𝘃𝗼𝗺𝗶𝗻𝗶 𝗼𝗾𝗶𝘀𝗵" };
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -75,10 +77,29 @@ const msg = (t, d) => { $("#view").innerHTML = `<div class="msg"><h2>${esc(t)}</
 async function boot() {
   const mid = +Q.get("m") || 0, t = Q.get("t"), s = Q.get("s"); if (!API) return msg("Sozlama xatosi", "Server manzili ko'rsatilmagan.");
   if (!mid && !(t && s)) return msg("Manga ko'rsatilmagan", "Botdagi manga postidan oching.");
-  try { if (TG && TG.initData) { const a = await api("/api/mini/auth", { method: "POST", body: JSON.stringify({ initData: TG.initData }) }); S.token = a.token; } } catch (e) { /* mehmon rejimi: faqat bepul boblar */ }
+  try { if (TG && TG.initData) { const a = await api("/api/mini/auth", { method: "POST", body: JSON.stringify({ initData: TG.initData }) }); S.token = a.token; } } catch (e) { S.authErr = e.message; } // mehmon rejimi: faqat bepul boblar
+  await loadManga();
+}
+async function loadManga() {
+  const mid = +Q.get("m") || 0, t = Q.get("t"), s = Q.get("s");
   try { S.mg = await api(`/api/mini/manga?${mid ? "id=" + mid : "t=" + encodeURIComponent(t) + "&s=" + encodeURIComponent(s)}`); }
-  catch (e) { return msg(e.status == 403 ? "🔞 18+" : "Topilmadi", e.message); }
+  catch (e) {
+    if (e.status == 403 && e.data.need == "age") return ageGate(e.data.title);
+    return msg(e.status == 404 ? "Topilmadi" : "Yuklab bo'lmadi", e.message);
+  }
   home();
+}
+// ---------- 18+: ro'yxatdan o'tish (Telegram akkaunt + tug'ilgan sana) ----------
+function ageGate(title) {
+  if (!S.token) return msg("🔞 18+", "Kirib bo'lmadi: " + (S.authErr || "Mini App'ni botdagi tugma orqali oching."));
+  $("#view").innerHTML = `<div class="msg"><h2>🔞 ${esc(title || "18+")}</h2>Bu asar faqat 18 yoshdan kattalar uchun.<br>Ro'yxatdan o'tish uchun tug'ilgan sanangizni kiriting.<br><b>Sana bir marta kiritiladi va o'zgartirilmaydi.</b><p><input type="date" id="bd" style="font:inherit;padding:10px;border-radius:10px;user-select:auto;-webkit-user-select:auto"></p><button class="cta" id="bdok">Tasdiqlash</button><p id="bderr"></p></div>`;
+  $("#bdok").onclick = async () => {
+    const bd = $("#bd").value; if (!bd) return;
+    try { const j = await api("/api/auth/bd", { method: "POST", body: JSON.stringify({ bd }) }); S.token = j.token; }
+    catch (e) { $("#bderr").textContent = e.status == 400 && /allaqachon/.test(e.message) ? "Akkauntingizdagi yoshga ko'ra bu asar yopiq." : e.message; return; }
+    try { S.mg = await api(`/api/mini/manga?${Q.toString()}`.replace(/([?&])m=/, "$1id=")); home(); }
+    catch (e) { msg("🔞 18+", e.status == 403 ? "Bu asar 18 yoshga to'lmaganlar uchun yopiq." : e.message); }
+  };
 }
 function resumeInfo() { // oxirgi o'qilgan bobga qarab: qayerdan davom etish
   const m = S.mg, p = m.prog; if (!p) return null; const i = m.chapters.findIndex(c => c.id == p.cid); if (i < 0) return null;
@@ -127,7 +148,7 @@ function loadPage(div) { // rasm canvas ga chiziladi: sahifada havola ham, saqla
     const w = Math.min(img.naturalWidth, 1400), h = Math.round(img.naturalHeight * w / img.naturalWidth);
     if (h > 15000) { div.appendChild(img); div.style.aspectRatio = img.naturalWidth + "/" + img.naturalHeight; return; } // juda uzun bo'lak: canvas chegarasidan oshadi
     const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const cx = cv.getContext("2d"); if (cx) cx.drawImage(img, 0, 0, w, h);
-    div.style.aspectRatio = w + "/" + h; div.style.minHeight = ""; div.appendChild(cv); img.onload = null; img.src = "";
+    div.style.aspectRatio = w + "/" + h; div.style.minHeight = ""; div.appendChild(cv); img.onload = img.onerror = null; img.src = ""; // onerror o'chirilmasa, src="" uni ishga tushirib sahifani o'chiradi
   };
   img.onerror = () => { div.innerHTML = '<div class="msg" style="margin:30px">Rasm yuklanmadi. <button id="rt" style="background:var(--card);padding:6px 12px;border-radius:8px">Qayta</button></div>'; div.querySelector("#rt").onclick = () => { div.innerHTML = ""; loadPage(div); }; };
   img.src = URLS.get(div);
