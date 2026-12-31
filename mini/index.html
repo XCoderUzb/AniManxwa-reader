@@ -64,6 +64,9 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 const TG = window.Telegram && window.Telegram.WebApp;
 if (TG) { try { TG.ready(); TG.expand(); TG.setHeaderColor("#0b0b0f"); TG.setBackgroundColor("#0b0b0f"); TG.disableVerticalSwipes && TG.disableVerticalSwipes(); } catch (e) {} }
 const Q = new URLSearchParams(location.search), API = String(window.MINI_API || window.ANIMANXWA_API || "").replace(/\/+$/, "");
+// inline postdagi «O'qishni boshlash» (t.me/bot?startapp=<id>) manga ID sini shu yerdan beradi
+const SP = (TG && TG.initDataUnsafe && TG.initDataUnsafe.start_param) || Q.get("tgWebAppStartParam") || "";
+if (!Q.get("m") && /^\d+$/.test(SP)) Q.set("m", SP);
 const S = { token: "", mg: null, cur: null, f: 0, pages: 0, saved: 0 }, $ = s => document.querySelector(s);
 const LBL = { start: "𝗢'𝗾𝗶𝘀𝗵𝗻𝗶 𝗕𝗼𝘀𝗵𝗹𝗮𝘀𝗵", cont: "𝗗𝗮𝘃𝗼𝗺𝗶𝗻𝗶 𝗼𝗾𝗶𝘀𝗵" };
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
